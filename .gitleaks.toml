@@ -1,0 +1,5 @@
+# Default gitleaks rules, plus a narrow allowlist file (.gitleaksignore) for the
+# deliberately fictional secrets we have to quote. Each ignored finding is listed
+# by fingerprint and explained in README.md. No path or rule is disabled.
+[extend]
+useDefault = true

@@ -1,0 +1,19 @@
+# Terraform working files
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+# Provided package data: deliberately NOT committed (assignment, Submission rule 5)
+part1-cloudflare/http-requests.jsonl
+part1-cloudflare/CONTEXT.md
+part1-cloudflare/network/CURRENT.md
+part2-incident/cloudtrail.jsonl
+part2-incident/leaked-commit.diff
+part2-incident/CONTEXT.md
+part3-secrets/platform-gitops/
+part3-secrets/ai-draft/
+part3-secrets/CONTEXT.md
+part4-vulnscan/quote-service.bundle
+part4-vulnscan/quote-service/
+part4-vulnscan/CONTEXT.md
+*.bundle

@@ -1,50 +1,56 @@
 # learnapp security take-home
 
-**Start here:**
-1. [`part1-cloudflare/FINDINGS.md`](part1-cloudflare/FINDINGS.md): the blog is already compromised, and the API skips the managed WAF.
-2. [`part2-incident/INCIDENT.md`](part2-incident/INCIDENT.md): PII was exfiltrated through a persistence key.
-3. [`part3-secrets/ROTATION.md`](part3-secrets/ROTATION.md) and [`part3-secrets/terraform/`](part3-secrets/terraform/).
+[![checks](https://github.com/data-Ja3g3r/Security-Architecture/actions/workflows/checks.yml/badge.svg)](https://github.com/data-Ja3g3r/Security-Architecture/actions/workflows/checks.yml)
+Terraform valid · YAML lint · gitleaks over full history · agent-file scan · framework map current
 
-Every claim points to a file and line, or to the `jq` / SQL query that produced it. [`COVERAGE.md`](COVERAGE.md) maps all findings to ATT&CK, ATLAS, NIST CSF 2.0, SOC 2 and ISO 27001, with KRIs. It is generated from `frameworks/mappings.toml`.
+> **Gist:** two active compromises were found in the provided data: the blog has a webshell, and the leaked key was used to steal PII. Both are contained without customer downtime. Every fix is validated, replayed or exploit-tested, not just written.
 
-## What I did
+## At a glance
 
-| Part | Result | Look at |
-|---|---|---|
-| 1 Cloudflare | 9 patterns, 4 High. Rules 18 → 12 (+1 temporary), 2 rate limits. Replayed on the 7-day sample: every High/Medium pattern is stopped, 0 legitimate requests blocked (old config: 85 Android downloads and a school). Origins locked to Cloudflare | `FINDINGS.md`, `zone.tf`, `replay_rules.py`, `network/`, `NETWORK.md`, `ROLLOUT.md` |
-| 2 Incident | Job vs 3 attacker sources; persistence key, 4 user exports stolen. Access is cut first with an IP-conditioned deny (the job keeps running); keys are deleted last. Detection tested: 22/22 attacker events, 0/18 job events | `INCIDENT.md`, `detection.sql` |
-| 3 Secrets | Secrets Manager, per-service KMS, namespaced ESO store, IRSA and OIDC pinned to exact subjects. **Alternating-user rotation**, because the app never re-reads its password. AppProject, workflow, AI-draft review (7 blockers) | `terraform/`, `k8s/`, `ROTATION.md`, `AI-REVIEW.md`, `FINDINGS.md` |
-| 4 Scan | 5 scanners, 18 rows (6 false positives, 4 issues no tool saw). YAML RCE proven by exploit, then fixed with a fail-then-pass test; CI → AWS-admin path fixed | `SCAN.md`, `fixes.diff` |
-| 5 Design | Diagram, top 5 risks from Parts 1-4, 6-month plan with evidence and owners | `part5-design/DESIGN.md` |
+| Part | Headline finding | What I built | Proof |
+|---|---|---|---|
+| **1 Edge** | Blog webshell; API **skips the managed WAF** (SQLi reached the DB); 4 account takeovers; our rules blocked Android users | 18 → **12 WAF rules**, voucher rate limit, origins locked to Cloudflare (SG + own-cert mTLS, tunnels, Access) | [replay](part1-cloudflare/FINDINGS.md#verification): all High/Med stopped, **0 legit blocked** |
+| **2 Incident** | Key abused **7 min** after push; **persistence key** created; 4 PII exports stolen | Access cut first (job keeps running), keys deleted last; ATT&CK-mapped timeline | [detection.sql](part2-incident/detection.sql): **22/22 attacker, 0/18 job** events |
+| **3 Secrets** | Live PSP key in Git; PRs run with a key that reads **every** secret | Secrets Manager + per-service KMS + ESO, exact-`sub` IRSA/OIDC, **alternating-user rotation**, AppProject, AI-draft review (7 blockers) | `terraform validate`; [ROTATION](part3-secrets/ROTATION.md) checks before the old password dies |
+| **4 Scan** | YAML **RCE**; fork PR → AWS admin (**no scanner saw it**); key in history | 2 fixes on a branch, triage of 18 rows, CI gate | Exploit ran before the fix; tests **fail → pass** |
+| **5 Design** | 5 risks traced to Parts 1-4 | 6-month SOC 2/ISO plan with evidence + owners; [bonus](part5-design/BONUS.md) on AI-era controls | [COVERAGE.md](COVERAGE.md): ATT&CK, ATLAS, NIST CSF 2.0, SOC 2, ISO 27001, KRIs |
+
+**Read first:**
+1. [part1 FINDINGS](part1-cloudflare/FINDINGS.md)
+2. [part2 INCIDENT](part2-incident/INCIDENT.md)
+3. [part3 ROTATION](part3-secrets/ROTATION.md)
+
+## Repository map
+
+```
+part1-cloudflare/  FINDINGS, zone.tf, replay_rules.py, network/ (SG, mTLS, Access, tunnels), NETWORK, ROLLOUT
+part2-incident/    INCIDENT (timeline, ATT&CK, containment, manager note), detection.sql
+part3-secrets/     FINDINGS, DESIGN, terraform/, k8s/, ROTATION, PLAN, DEV-GUIDE, argocd/, ci/, AI-REVIEW
+part4-vulnscan/    SCAN (commands, triage, release note, CI gate), fixes.diff
+part5-design/      DESIGN (≤900 words), BONUS (optional)
+COVERAGE.md        generated from frameworks/mappings.toml
+scripts/           check.sh (= CI), scan_agent_files.py, render_coverage.py
+```
 
 ## Checks
 
-`scripts/check.sh` runs the same steps as `.github/workflows/checks.yml`:
-- `terraform fmt -check`
-- `init` and `validate` for every module (Cloudflare `~> 4.52`, AWS `~> 5.0`)
+`scripts/check.sh` runs exactly what `.github/workflows/checks.yml` runs:
+- `terraform fmt` + `validate` on 3 modules (Cloudflare `~> 4.52`, AWS `~> 5.0`)
 - `yamllint --strict`
 - `gitleaks` over the full history
-- an agent-file/Markdown supply-chain scan (`scripts/scan_agent_files.py`)
+- an agent/Markdown supply-chain scan
 - a check that `COVERAGE.md` is current
 
-Lock files are not committed: nothing is applied.
+**Fictional secrets:** none are quoted. Key IDs are AWS `…EXAMPLE` values or truncated, so gitleaks runs **with no allowlist**.
 
-## Fictional secrets
-
-No secret value is quoted: key IDs are AWS documentation examples (`…EXAMPLE`) or truncated (`AKIAQ4QU…`), and `fixes.diff` holds none. The secret scan therefore runs **without any allowlist**; `.gitleaksignore` is empty on purpose.
-
-## Not committed (assignment rule 5)
-
-The two log files, `leaked-commit.diff`, `platform-gitops/`, `ai-draft/` and the bundle are not committed. `.gitignore` keeps them out if the package is unpacked into the repo. To re-run `replay_rules.py`, pass it the package's `http-requests.jsonl`.
+**Not committed (rule 5):** the logs, `leaked-commit.diff`, `platform-gitops/`, `ai-draft/` and the bundle. Pass the package's log to `replay_rules.py` to re-run it.
 
 ## What I cut, and why
 
-- **Docker image scan (Part 4):** Docker was not available. I reviewed the Dockerfile and flagged the EOL base image instead.
-- **Semgrep:** its rules registry was unreachable, so Bandit covers SAST.
-- **Part 1:** no Terraform for the ALB listener itself. The AWS Load Balancer Controller owns it, so mTLS is set by an Ingress annotation, documented in `alb-mtls.tf`.
-- **Part 3:** no Kyverno policies or kustomize overlays. They are described in `PLAN.md` and `ci/README.md`.
-- **Only syntax-checked:** Cloudflare rule expressions and SAR rotation parameters (the APIs evaluate them, `validate` cannot). I would confirm them first in a sandbox.
+- **Docker image scan:** Docker was not available; the Dockerfile was reviewed instead.
+- **Semgrep:** its registry was unreachable, so Bandit covers SAST.
+- **ALB listener:** it is owned by the Load Balancer Controller, so mTLS is set by Ingress annotation (see `alb-mtls.tf`).
+- **Kyverno and overlays:** described, not written.
+- **Only syntax-checked:** Cloudflare expressions and the rotation-Lambda parameters. I would confirm these first in a sandbox.
 
-## Assumptions
-
-Each part's facts are taken as given; inconsistencies are listed in each FINDINGS file. Thresholds and dates are my choices, with the reasoning next to them.
+Assumptions and package inconsistencies are listed in each FINDINGS file. How AI was used, and where it was wrong: [AI-USAGE.md](AI-USAGE.md).

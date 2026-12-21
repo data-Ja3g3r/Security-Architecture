@@ -54,3 +54,7 @@ scripts/           check.sh (= CI), scan_agent_files.py, render_coverage.py
 - **Only syntax-checked:** Cloudflare expressions and the rotation-Lambda parameters. I would confirm these first in a sandbox with basic access.
 
 Assumptions and package inconsistencies are listed in each FINDINGS file. How AI was used, and where it was wrong: [AI-USAGE.md](AI-USAGE.md).
+
+## In one picture
+
+![Summary card](docs/summary.png)

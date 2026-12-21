@@ -3,6 +3,8 @@
 *.tfstate
 *.tfstate.*
 crash.log
+# Validate-only modules, nothing is applied: providers resolve fresh in CI within the pinned ranges.
+.terraform.lock.hcl
 # Provided package data: deliberately NOT committed (assignment, Submission rule 5)
 part1-cloudflare/http-requests.jsonl
 part1-cloudflare/CONTEXT.md
@@ -17,3 +19,5 @@ part4-vulnscan/quote-service.bundle
 part4-vulnscan/quote-service/
 part4-vulnscan/CONTEXT.md
 *.bundle
+__pycache__/
+*.pyc

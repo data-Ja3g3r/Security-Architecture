@@ -21,7 +21,7 @@ The AI did most of the drafting. My working rule was **"nothing counts until a t
 3. **A rotation step that was wrong (Part 3).** The first draft of `ROTATION.md` said the second, early rotation "changes `orders_app`'s password" and stopped there. Walking through the alternating-user algorithm showed that `AWSCURRENT` then flips **back** to `orders_app`, which causes a second rolling restart. The step now says so.
 4. **Access policy that would have broken the blog (Part 1).** `wp-admin/*.php` in the Access application also matches `admin-ajax.php`, which public pages call. This was found by reading the paths again after `terraform validate` raised a deprecation warning on `self_hosted_domains`. Fix: switch to `destinations`, and add a more specific bypass application for `admin-ajax.php`.
 5. **A developer guide that silently dropped keys (Part 3).** The first guide told developers to add a key to the existing ExternalSecret. That ExternalSecret uses a `template`, which only renders the keys listed in it, so the new secret would never have reached the pod. The guide now uses one ExternalSecret per secret.
-6. **Word limits.** `ROLLOUT.md`, `DESIGN.md` and this README came out 10-20% over their limits. I counted the words and cut.
+6. **Word limits.** `ROLLOUT.md`, `part5-design/DESIGN.md` and `README.md` came out 10-20% over their limits. I counted the words and cut.
 
 ## What I would not delegate to AI
 

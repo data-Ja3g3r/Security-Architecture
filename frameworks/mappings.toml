@@ -301,3 +301,9 @@ name = "Workflows with pull_request_target, unpinned actions or OIDC wildcards"
 target = "0"
 source = "zizmor/actionlint + IAM trust policy scan"
 parts = "P3, P4"
+
+[[kri]]
+name = "Unregistered AI agents, skills or AI-provider hosts seen"
+target = "0 unreviewed > 7 days"
+source = "GitHub App/OAuth audit log, egress proxy, skill registry (part5-design/BONUS.md)"
+parts = "P3, P5"

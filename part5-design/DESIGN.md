@@ -2,7 +2,7 @@
 
 **In one line:** in 6 months, every way in (staff, code, traffic) passes one identity layer and one reviewed path, logged where the auditor can read it.
 
-Control mapping (NIST CSF 2.0, SOC 2, ISO 27001) and KRIs: [`COVERAGE.md`](../COVERAGE.md).
+Framework mapping and KRIs: [`COVERAGE.md`](../COVERAGE.md). Optional AI-era bonus: [`BONUS.md`](BONUS.md).
 
 ## 1. Target
 

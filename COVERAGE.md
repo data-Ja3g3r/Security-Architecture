@@ -60,3 +60,4 @@ Which framework IDs this submission touches, and through which findings.
 | Fixable Critical/High vulnerabilities older than SLA | 0 Critical > 7 days, 0 High > 30 days | Trivy/ECR scan results | P4 |
 | Unreviewed or expired scanner suppressions | 0 | .gitleaksignore / .trivyignore / .agentscanignore expiry dates | P3, P4 |
 | Workflows with pull_request_target, unpinned actions or OIDC wildcards | 0 | zizmor/actionlint + IAM trust policy scan | P3, P4 |
+| Unregistered AI agents, skills or AI-provider hosts seen | 0 unreviewed > 7 days | GitHub App/OAuth audit log, egress proxy, skill registry (part5-design/BONUS.md) | P3, P5 |

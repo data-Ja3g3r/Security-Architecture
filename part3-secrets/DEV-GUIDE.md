@@ -20,25 +20,32 @@ Use a file, not `--secret-string '{...}'`, so the value does not end up in your 
 
 ## 2. Reference it from Git
 
-Add an entry to your service's `ExternalSecret` in `platform-gitops/apps/orders-api/`:
+In `platform-gitops/apps/orders-api/`, copy `externalsecret.yaml` to `externalsecret-stripe.yaml` and change three lines:
 
 ```yaml
-  data:
-    - secretKey: STRIPE_API_KEY
-      remoteRef:
-        key: prod/orders-api/stripe
-        property: api_key
+metadata:
+  name: orders-api-stripe          # 1. a new name
+spec:
+  target:
+    name: orders-api-stripe        # 2. the Kubernetes Secret it writes
+  dataFrom:
+    - extract:
+        key: prod/orders-api/stripe   # 3. your secret
 ```
 
-and use it in the Deployment like any other variable:
+Delete the `template:` block. Every JSON key in the secret then becomes a variable. In the Deployment, add the Secret to `envFrom` and to the Reloader annotation:
 
 ```yaml
-envFrom:
-  - secretRef:
-      name: orders-api-db   # the Secret your ExternalSecret writes
+metadata:
+  annotations:
+    secret.reloader.stakater.com/reload: "orders-api-db,orders-api-stripe"
+...
+          envFrom:
+            - secretRef: {name: orders-api-db}
+            - secretRef: {name: orders-api-stripe}
 ```
 
-The file contains only the *name* of the secret, never the value, so it can be reviewed like any other code.
+These files contain only the *name* of the secret, never the value, so they can be reviewed like any other code.
 
 ## 3. Open a pull request
 

@@ -103,3 +103,9 @@ variable "github_app_repo" {
   type        = string
   default     = "learnapp/orders-api"
 }
+
+variable "secret_writer_role_arns" {
+  description = "Write-only roles (PutSecretValue/CreateSecret on the service prefix, no GetSecretValue) used by service owners to store prod values"
+  type        = list(string)
+  default     = ["arn:aws:iam::111122223333:role/orders-secret-writer"]
+}

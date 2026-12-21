@@ -87,13 +87,14 @@ data "aws_iam_policy_document" "secrets_key" {
   }
 
   statement {
-    # Whoever creates or updates the secret value (Terraform apply role) must be
-    # able to encrypt; the platform admin SSO role does that, via Secrets Manager only.
-    sid    = "EncryptViaSecretsManagerForAdmins"
+    # Whoever writes a secret value must be able to encrypt: platform admins
+    # (first value, ROTATION.md step 2) and the service's write-only secret writer
+    # role (DEV-GUIDE.md). Only via Secrets Manager; neither can decrypt.
+    sid    = "EncryptViaSecretsManagerForWriters"
     effect = "Allow"
     principals {
       type        = "AWS"
-      identifiers = var.key_admin_role_arns
+      identifiers = concat(var.key_admin_role_arns, var.secret_writer_role_arns)
     }
     actions   = ["kms:GenerateDataKey", "kms:Encrypt"]
     resources = ["*"]

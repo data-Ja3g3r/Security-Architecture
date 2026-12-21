@@ -1,6 +1,6 @@
 # Add a new secret in 3 steps
 
-You need a new secret (an API key, a password) for your service. You can ship it today, without a ticket, and nobody needs to send a value in chat.
+Ship a new secret today: no ticket, no value in chat.
 
 **Before you start:** your service already has a SecretStore (the platform team sets one up per namespace). Secret names follow `<env>/<service>/<name>`, for example `prod/orders-api/stripe`. Your service can read every secret under its own prefix and nothing else, so you do not need an IAM change.
 
@@ -14,7 +14,7 @@ aws secretsmanager create-secret --name staging/orders-api/stripe \
 rm stripe.json
 ```
 
-Use a file, not `--secret-string '{...}'`, so the value does not end up in your shell history.
+(A file keeps the value out of your shell history.)
 
 **Production:** you do not need to see the prod value. The person who owns the account at the vendor pastes the key directly into the Secrets Manager console under `prod/orders-api/stripe` (role `orders-secret-writer`, write-only: it can create and update values but not read them). If the value is a password that we generate, ask for it to be created with `--generate-secret` instead.
 
@@ -51,7 +51,7 @@ These files contain only the *name* of the secret, never the value, so they can 
 
 Your team lead approves it, as for any change in your folder. After the merge, Argo CD applies it to staging, and to prod when you promote. Within 5 minutes the value is in the Kubernetes Secret, and Reloader restarts your pods one at a time.
 
-**Check:** run `kubectl -n orders get externalsecret` and look for `SecretSynced=True`. If you see `SecretSyncedError`, the most common cause is a typo in the name or the property.
+**Check:** `kubectl -n orders get externalsecret` shows `SecretSynced=True`. If not, check the name for a typo.
 
 ## Rules
 

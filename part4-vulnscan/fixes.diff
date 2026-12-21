@@ -1,0 +1,193 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 1b2fa7a..e10d026 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,21 +1,22 @@
+ name: ci
+ on:
+-  pull_request_target:
++  # pull_request (not pull_request_target): PR code runs in the PR's own context,
++  # with a read-only token, no repository secrets and no OIDC token. Under
++  # pull_request_target + checkout of the PR head, a fork PR ran its own code
++  # with the base repo's permissions and could assume an AWS role with Action "*".
++  pull_request:
++    branches: [main]
++  push:
+     branches: [main]
+ 
+ permissions:
+-  id-token: write
+-  contents: read
++  contents: read # no id-token: tests do not need AWS
+ 
+ jobs:
+   test:
+     runs-on: ubuntu-latest
+     steps:
+-      - uses: actions/checkout@v4
+-        with:
+-          ref: ${{ github.event.pull_request.head.sha }}
+-      - uses: aws-actions/configure-aws-credentials@v4
++      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+         with:
+-          role-to-assume: arn:aws:iam::111122223333:role/quote-service-ci
+-          aws-region: eu-west-1
++          persist-credentials: false
+       - run: pip install -r requirements-dev.txt && pytest
+diff --git a/app.py b/app.py
+index c2945ee..2fcea8b 100644
+--- a/app.py
++++ b/app.py
+@@ -10,6 +10,9 @@ from flask import Flask, g, jsonify, request
+ DB_PATH = os.environ.get("QUOTES_DB", "quotes.db")
+ 
+ app = Flask(__name__)
++# Bulk import is the only endpoint with a body; cap it so a huge YAML cannot exhaust memory.
++app.config["MAX_CONTENT_LENGTH"] = 1 * 1024 * 1024
++MAX_IMPORT_ITEMS = 1000
+ _cache = {}
+ 
+ 
+@@ -84,9 +87,20 @@ def search_quotes():
+ @app.post("/api/quotes/import")
+ def import_quotes():
+     """Bulk import from a YAML document: a list of {author, text}."""
+-    items = yaml.load(request.get_data(), Loader=yaml.FullLoader)
+-    if not isinstance(items, list):
+-        return jsonify(error="expected a YAML list"), 400
++    # safe_load builds only plain data (lists, dicts, strings, numbers). FullLoader
++    # in PyYAML < 5.4 can construct arbitrary Python objects (CVE-2020-14343), which
++    # gave remote code execution on this unauthenticated endpoint.
++    try:
++        items = yaml.safe_load(request.get_data())
++    except yaml.YAMLError:
++        return jsonify(error="invalid YAML"), 400
++    if not isinstance(items, list) or len(items) > MAX_IMPORT_ITEMS:
++        return jsonify(error=f"expected a YAML list of at most {MAX_IMPORT_ITEMS} items"), 400
++    if not all(
++        isinstance(i, dict) and isinstance(i.get("author"), str) and isinstance(i.get("text"), str)
++        for i in items
++    ):
++        return jsonify(error="each item needs string fields 'author' and 'text'"), 400
+     db = get_db()
+     for item in items:
+         db.execute(
+diff --git a/infra/main.tf b/infra/main.tf
+index 80aa600..d66be28 100644
+--- a/infra/main.tf
++++ b/infra/main.tf
+@@ -94,6 +94,9 @@ resource "aws_iam_openid_connect_provider" "github" {
+   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+ }
+ 
++# Trust only this repository's main branch running in the protected "production"
++# environment, and only for the STS audience. Before: "repo:learnapp/*" (StringLike)
++# let any repository in the org, any branch and any pull request run assume it.
+ data "aws_iam_policy_document" "ci_trust" {
+   statement {
+     effect  = "Allow"
+@@ -105,27 +108,50 @@ data "aws_iam_policy_document" "ci_trust" {
+     }
+ 
+     condition {
+-      test     = "StringLike"
++      test     = "StringEquals"
++      variable = "token.actions.githubusercontent.com:aud"
++      values   = ["sts.amazonaws.com"]
++    }
++
++    condition {
++      test     = "StringEquals"
+       variable = "token.actions.githubusercontent.com:sub"
+-      values   = ["repo:learnapp/*"]
++      values   = ["repo:learnapp/quote-service:environment:production"]
+     }
+   }
+ }
+ 
+ resource "aws_iam_role" "ci" {
+-  name               = "quote-service-ci"
+-  assume_role_policy = data.aws_iam_policy_document.ci_trust.json
++  name                 = "quote-service-ci"
++  assume_role_policy   = data.aws_iam_policy_document.ci_trust.json
++  max_session_duration = 3600
++}
++
++# Before: Action "*" on Resource "*" (account admin). The only thing a deploy job
++# of this service needs is to push its image; nothing else is granted.
++data "aws_iam_policy_document" "ci" {
++  statement {
++    sid       = "EcrLogin"
++    actions   = ["ecr:GetAuthorizationToken"] # no resource-level permissions exist for this call
++    resources = ["*"]
++  }
++
++  statement {
++    sid = "PushQuoteServiceImage"
++    actions = [
++      "ecr:BatchCheckLayerAvailability",
++      "ecr:BatchGetImage",
++      "ecr:InitiateLayerUpload",
++      "ecr:UploadLayerPart",
++      "ecr:CompleteLayerUpload",
++      "ecr:PutImage",
++    ]
++    resources = ["arn:aws:ecr:eu-west-1:111122223333:repository/quote-service"]
++  }
+ }
+ 
+ resource "aws_iam_role_policy" "ci" {
+-  name = "quote-service-ci"
+-  role = aws_iam_role.ci.id
+-  policy = jsonencode({
+-    Version = "2012-10-17"
+-    Statement = [{
+-      Effect   = "Allow"
+-      Action   = "*"
+-      Resource = "*"
+-    }]
+-  })
++  name   = "quote-service-ci"
++  role   = aws_iam_role.ci.id
++  policy = data.aws_iam_policy_document.ci.json
+ }
+diff --git a/requirements.txt b/requirements.txt
+index 0244653..f82ab11 100644
+--- a/requirements.txt
++++ b/requirements.txt
+@@ -1,5 +1,5 @@
+ Flask==3.0.3
+ Werkzeug==3.0.6
+ gunicorn==23.0.0
+-PyYAML==5.3.1
++PyYAML==6.0.2
+ paramiko==2.4.0
+diff --git a/tests/test_app.py b/tests/test_app.py
+index b3be374..1e22720 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -32,3 +32,24 @@ def test_export_config_shape():
+     # fixture mimics the export job credentials file; values are fake and unused
+     creds = json.loads((FIXTURES / "fake_credentials.json").read_text())
+     assert set(creds) == {"aws_access_key_id", "aws_secret_access_key"}
++
++
++def test_import_accepts_plain_yaml(client):
++    body = "- {author: Ada Lovelace, text: Imagination is the discovering faculty.}\n"
++    assert client.post("/api/quotes/import", data=body).status_code == 201
++
++
++def test_import_rejects_python_object_tags(client, tmp_path):
++    # Regression for CVE-2020-14343: this payload ran a shell command with FullLoader.
++    marker = tmp_path / "pwned"
++    body = (
++        "- !!python/object/new:tuple [!!python/object/new:map "
++        "[!!python/name:eval , [\"__import__('os').system('touch %s')\"]]]" % marker
++    )
++    resp = client.post("/api/quotes/import", data=body)
++    assert resp.status_code == 400
++    assert not marker.exists()
++
++
++def test_import_rejects_wrong_shape(client):
++    assert client.post("/api/quotes/import", data="- just a string\n").status_code == 400

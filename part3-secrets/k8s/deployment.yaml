@@ -1,0 +1,71 @@
+# orders-api, changed from apps/orders-api/deployment.yaml (platform-gitops):
+#  - reads ALL connection settings from the ESO-managed Secret (DB_USER too,
+#    because alternating-user rotation changes the user name);
+#  - Reloader restarts the pods when that Secret changes;
+#  - rolling update never drops below 3 ready pods, and a new pod is only
+#    "ready" after it has opened a DB connection with the new credentials, so a
+#    bad credential stops the rollout instead of the service;
+#  - dedicated service account, no token, non-root.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-api
+  namespace: orders
+  annotations:
+    # Only this Secret triggers a restart (not "auto", which would restart on any
+    # referenced Secret or ConfigMap).
+    secret.reloader.stakater.com/reload: "orders-api-db"
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1 # one pod at a time: at most +20 DB connections during a rollout
+  selector:
+    matchLabels: {app: orders-api}
+  template:
+    metadata:
+      labels: {app: orders-api}
+    spec:
+      serviceAccountName: orders-api
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: orders-api
+          image: 111122223333.dkr.ecr.eu-west-1.amazonaws.com/orders-api:2.41.0
+          envFrom:
+            - secretRef:
+                name: orders-api-db # DB_HOST, DB_PORT, DB_NAME, DB_USER, DB_PASSWORD
+          env:
+            - name: DB_POOL_SIZE
+              value: "20"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            # /ready must open a NEW connection (not reuse the pool) so that it
+            # proves the credentials this pod read at start actually work.
+            httpGet: {path: /ready, port: 8080}
+            periodSeconds: 10
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "15"] # let the ALB/ingress stop sending before the pool closes
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: orders-api
+  namespace: orders
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels: {app: orders-api}

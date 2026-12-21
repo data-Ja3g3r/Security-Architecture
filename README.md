@@ -5,7 +5,7 @@
 2. [`part2-incident/INCIDENT.md`](part2-incident/INCIDENT.md): PII was exfiltrated through a persistence key.
 3. [`part3-secrets/ROTATION.md`](part3-secrets/ROTATION.md) and [`part3-secrets/terraform/`](part3-secrets/terraform/).
 
-Every claim points to a file and line, or to the `jq` / SQL query that produced it.
+Every claim points to a file and line, or to the `jq` / SQL query that produced it. [`COVERAGE.md`](COVERAGE.md) maps all findings to ATT&CK, ATLAS, NIST CSF 2.0, SOC 2 and ISO 27001, with KRIs. It is generated from `frameworks/mappings.toml`.
 
 ## What I did
 
@@ -24,6 +24,8 @@ Every claim points to a file and line, or to the `jq` / SQL query that produced 
 - `init` and `validate` for every module (Cloudflare `~> 4.52`, AWS `~> 5.0`)
 - `yamllint --strict`
 - `gitleaks` over the full history
+- an agent-file/Markdown supply-chain scan (`scripts/scan_agent_files.py`)
+- a check that `COVERAGE.md` is current
 
 Lock files are not committed: nothing is applied.
 

@@ -47,6 +47,27 @@ jq -r '[.eventTime,.sourceIPAddress,.userIdentity.accessKeyId,.eventName,(.error
 - Any **older** exports in `exports/` were listed (09:23:34), so the attacker knows they exist, but there is no `GetObject` for them in this export.
 - The `SelfManageKeysCompanyBaseline` statement (CONTEXT.md policy) exists on other service users too, so every one of them can mint its own persistence key.
 
+### MITRE ATT&CK enrichment
+
+The kill chain maps to the Enterprise Cloud matrix as follows. Each row is backed by the CloudTrail event named in it.
+
+| Tactic | Technique | Evidence (event, time UTC) | Outcome | Control / detection |
+|---|---|---|---|---|
+| Credential Access | T1552.001 Unsecured Credentials: Credentials In Files | key in `report-exporter/config/local.env`, public commit 7 Jul 09:12 | succeeded | gitleaks pre-commit + push protection; alert routing |
+| Initial Access | T1078.004 Valid Accounts: Cloud Accounts | `GetCallerIdentity` 09:19:44 from `198.51.100.23` | succeeded | `detection.sql` (unapproved source) |
+| Discovery | T1087.004 Account Discovery: Cloud Account | `GetUser` ✓, `ListUsers` ✗, `ListAccessKeys` ✓ 09:20 | partial | same rule |
+| Discovery | T1069.003 Permission Groups Discovery: Cloud Groups | `ListAttachedUserPolicies` 09:20:45 | denied | least privilege |
+| Discovery | T1619 Cloud Storage Object Discovery | `ListBuckets` 09:21:22, `ListObjects` 09:23:34 | succeeded | remove `s3:ListAllMyBuckets` |
+| Discovery | T1580 Cloud Infrastructure Discovery | `DescribeRegions` 09:21:54 | denied | least privilege |
+| Impact | T1496 Resource Hijacking (compute) | `RunInstances` 4× `p3.2xlarge` 09:22 | denied | SCP region/instance limits, GuardDuty |
+| Collection | T1530 Data from Cloud Storage | `GetObject` exports 7, 8, 9 Jul (≈193 MB) | **succeeded** | deny `GetObject` for writers; S3 data-event alerting |
+| Persistence | T1098.001 Account Manipulation: Additional Cloud Credentials | `CreateAccessKey` 09:25:24 → `…HBEXAMPLE` | **succeeded** | SCP deny `iam:CreateAccessKey`; critical alert in `detection.sql` |
+| Privilege Escalation | T1098.003 Additional Cloud Roles | `AttachUserPolicy AdministratorAccess` 09:25:56 | denied | same |
+| Persistence | T1136.003 Create Account: Cloud Account | `CreateUser support-backup` 09:26:04 | denied | same |
+| Exfiltration | T1537 Transfer Data to Cloud Account | `PutBucketPolicy learnapp-user-exports` 09:26:25 | denied | S3 Block Public Access, SCP |
+
+**MITRE ATLAS does not apply here, and I did not force a mapping.** No AI or ML system was targeted or used. The GPU instances (`p3.2xlarge`) were most likely meant for crypto-mining, which is T1496 above. ATLAS is used where AI is genuinely in the attack surface: the agent-instruction supply chain in Part 3 (`part3-secrets/ci/SCANNER-CHECKS.md`). The full cross-framework view, including NIST CSF 2.0, SOC 2, ISO 27001 and incident KRIs, is in [`COVERAGE.md`](../COVERAGE.md).
+
 ## 2. Containment and rotation plan
 
 The goal is to cut the attacker off within the hour, while the 02:00 job keeps working tonight. The end state is a job with **no long-lived key**.

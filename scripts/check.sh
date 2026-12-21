@@ -2,7 +2,9 @@
 # Runs locally the same checks as .github/workflows/checks.yml:
 #   1. terraform fmt (whole repo)  2. terraform init + validate per root module
 #   3. yamllint on every YAML file 4. gitleaks over the full git history
-# Needs: terraform >= 1.5, yamllint, gitleaks >= 8.19. Exits non-zero on the first failure.
+#   5. agent-instruction / Markdown supply-chain scan (+ its self-test)
+#   6. COVERAGE.md matches frameworks/mappings.toml
+# Needs: terraform >= 1.5, yamllint, gitleaks >= 8.19, python >= 3.11. Exits non-zero on the first failure.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -22,5 +24,12 @@ git ls-files '*.yml' '*.yaml' | xargs yamllint --strict
 
 echo "==> gitleaks (full history)"
 gitleaks git --redact --verbose --config .gitleaks.toml .
+
+echo "==> agent instruction files and Markdown"
+python3 scripts/scan_agent_files.py --self-test >/dev/null
+python3 scripts/scan_agent_files.py
+
+echo "==> framework coverage is current"
+python3 scripts/render_coverage.py --check
 
 echo "All checks passed."

@@ -9,6 +9,8 @@ Three issues block the release:
 
 I fixed the first two in code (`fixes.diff`). The key needs action in AWS, not a code change.
 
+CWE, OWASP, ATT&CK and control-framework IDs for each row are in [`COVERAGE.md`](../COVERAGE.md).
+
 ## 1. Scan
 
 I ran the scans in a clone outside the submission repo (`git clone quote-service.bundle`), on Linux. Docker is not available here, so I did not build or scan the image. I reviewed the Dockerfile by hand and with Trivy/checkov misconfiguration checks. Semgrep's registry rules could not be downloaded (network blocked), so Bandit is the SAST tool.

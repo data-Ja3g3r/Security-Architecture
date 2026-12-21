@@ -1,0 +1,303 @@
+# Single source of truth for framework enrichment. scripts/render_coverage.py turns
+# this file into COVERAGE.md; scripts/check.sh fails if COVERAGE.md is stale.
+#
+# Mapping rules
+#  - Map only what the evidence supports. ATT&CK techniques are what the attacker
+#    DID (from the logs); control frameworks are what our fix COVERS.
+#  - MITRE ATLAS only where an AI/ML system is part of the attack surface.
+#  - IDs: ATT&CK Enterprise v16, ATLAS (AML.T*), NIST CSF 2.0 subcategories,
+#    SOC 2 Trust Services Criteria (2017, rev. 2022), ISO/IEC 27001:2022 Annex A,
+#    OWASP Top 10 2021 / API Top 10 2023, CWE, NIST SP 800-218 (SSDF), SLSA v1.0.
+
+[meta]
+title = "Framework coverage and key risk indicators"
+
+# ---------------------------------------------------------------- Part 1
+[[finding]]
+id = "P1 F-1"
+title = "Webshell on WordPress VM; DB password and AWS keys read"
+severity = "High"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = ["T1505.003 Web Shell", "T1552.001 Credentials In Files", "T1059.004 Unix Shell"]
+csf = ["DE.CM-01", "RS.MI-01", "PR.PS-02"]
+soc2 = ["CC6.6", "CC7.2", "CC7.4"]
+iso = ["8.8", "8.16", "5.26"]
+other = ["CWE-434"]
+control = "WAF block on PHP in uploads; isolate + rebuild VM; rotate exposed secrets; tunnel, no inbound"
+
+[[finding]]
+id = "P1 F-2"
+title = "SQL injection and Log4Shell probes on /api/v1/search (managed WAF skipped)"
+severity = "High"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = ["T1190 Exploit Public-Facing Application"]
+csf = ["PR.PS-06", "PR.IR-01", "DE.CM-01"]
+soc2 = ["CC6.6", "CC7.1"]
+iso = ["8.28", "8.20"]
+other = ["OWASP A03 Injection", "CWE-89", "CWE-917"]
+control = "Staged removal of /api/ managed-WAF skip; JNDI rule; parameterised query in app"
+
+[[finding]]
+id = "P1 F-3"
+title = "Distributed credential stuffing, 4 account takeovers"
+severity = "High"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = ["T1110.004 Credential Stuffing", "T1078 Valid Accounts"]
+csf = ["PR.AA-03", "DE.AE-02"]
+soc2 = ["CC6.1", "CC7.2"]
+iso = ["8.5", "5.17"]
+other = ["OWASP API2 Broken Authentication", "CWE-307"]
+control = "ASN block on auth paths; per-account throttling, breached-password check, MFA in app"
+
+[[finding]]
+id = "P1 F-6"
+title = "Voucher code enumeration (20% hit rate)"
+severity = "High"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = []
+csf = ["PR.PS-06", "DE.AE-02"]
+soc2 = ["CC6.6"]
+iso = ["8.28"]
+other = ["OWASP API6 Unrestricted Access to Sensitive Business Flows", "CWE-330"]
+control = "Voucher rate limit (speed bump); long random codes bound to accounts"
+
+[[finding]]
+id = "P1 F-4/F-5"
+title = "WordPress wp-login POST and xmlrpc multicall brute force"
+severity = "Medium"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = ["T1110.001 Password Guessing"]
+csf = ["PR.AA-03", "PR.IR-01"]
+soc2 = ["CC6.1", "CC6.6"]
+iso = ["8.5", "8.20"]
+other = ["CWE-307"]
+control = "Challenge all methods; xmlrpc blocked; Cloudflare Access with Google SSO"
+
+[[finding]]
+id = "P1 net"
+title = "Origins reachable around Cloudflare (ALB, blog IP, SSH, admin-tool without MFA)"
+severity = "High"
+ref = "part1-cloudflare/NETWORK.md"
+attack = ["T1190 Exploit Public-Facing Application", "T1133 External Remote Services"]
+csf = ["PR.IR-01", "PR.AA-03", "PR.DS-02"]
+soc2 = ["CC6.6", "CC6.7"]
+iso = ["8.20", "8.22", "8.5"]
+other = ["OWASP A05 Security Misconfiguration"]
+control = "SG to Cloudflare prefix lists + own-cert mTLS; tunnels; Access; SSL Full (strict)"
+
+[[finding]]
+id = "P1 task 4"
+title = "Access tokens in URL query strings (logged at every hop)"
+severity = "Medium"
+ref = "part1-cloudflare/FINDINGS.md"
+attack = []
+csf = ["PR.DS-02"]
+soc2 = ["CC6.7"]
+iso = ["8.12", "8.15"]
+other = ["CWE-598"]
+control = "Bearer header + short-lived signed media URLs; strip from logs"
+
+# ---------------------------------------------------------------- Part 2
+[[finding]]
+id = "P2"
+title = "Leaked IAM user key: recon, PII exports stolen, persistence key created"
+severity = "High"
+ref = "part2-incident/INCIDENT.md"
+attack = [
+  "T1552.001 Credentials In Files", "T1078.004 Cloud Accounts", "T1087.004 Cloud Account discovery",
+  "T1069.003 Cloud Groups discovery", "T1619 Cloud Storage Object Discovery", "T1580 Cloud Infrastructure Discovery",
+  "T1496 Resource Hijacking (attempted)", "T1530 Data from Cloud Storage",
+  "T1098.001 Additional Cloud Credentials", "T1098.003 Additional Cloud Roles (attempted)",
+  "T1136.003 Create Cloud Account (attempted)", "T1537 Transfer Data to Cloud Account (attempted)",
+]
+csf = ["DE.CM-03", "DE.AE-02", "RS.MA-01", "RS.MI-01", "RS.CO-02", "PR.AA-01"]
+soc2 = ["CC7.2", "CC7.3", "CC7.4", "CC7.5", "CC6.1"]
+iso = ["5.24", "5.25", "5.26", "5.28", "5.34", "8.16"]
+other = ["CWE-798", "GDPR Art. 33/34"]
+control = "IP-conditioned deny, key deactivation, instance role, detection.sql"
+
+# ---------------------------------------------------------------- Part 3
+[[finding]]
+id = "P3 C1"
+title = "Live payment provider key committed to Git"
+severity = "Critical"
+ref = "part3-secrets/FINDINGS.md"
+attack = ["T1552.001 Credentials In Files"]
+csf = ["PR.AA-01", "PR.DS-01"]
+soc2 = ["CC6.1"]
+iso = ["5.17", "8.24"]
+other = ["CWE-798", "SSDF PS.1"]
+control = "Revoke + rotate; Secrets Manager; gitleaks + push protection"
+
+[[finding]]
+id = "P3 C2-C4"
+title = "PR code runs with a never-rotated deploy key that can read every secret"
+severity = "Critical"
+ref = "part3-secrets/FINDINGS.md"
+attack = ["T1195.002 Compromise Software Supply Chain", "T1078.004 Cloud Accounts"]
+csf = ["PR.AA-05", "PR.PS-06", "GV.SC-07"]
+soc2 = ["CC6.1", "CC8.1"]
+iso = ["8.2", "8.25", "8.32"]
+other = ["OWASP A08 Software and Data Integrity Failures", "SSDF PO.3", "SLSA Build L2"]
+control = "GitHub OIDC pinned to repo+environment; no creds on PRs; ECR push only"
+
+[[finding]]
+id = "P3 H1-H3"
+title = "Secrets by DM, shared password note, laptop cluster-admin, no rotation"
+severity = "High"
+ref = "part3-secrets/FINDINGS.md"
+attack = ["T1552 Unsecured Credentials"]
+csf = ["PR.AA-01", "PR.AA-05", "PR.DS-01"]
+soc2 = ["CC6.1", "CC6.3"]
+iso = ["5.17", "5.18", "8.2", "8.24"]
+other = ["NIST SP 800-53 IA-5", "NIST SP 800-53 SC-12", "NIST SP 800-53 SC-28"]
+control = "Secrets Manager + per-service KMS + ESO; alternating-user rotation; break-glass role"
+
+[[finding]]
+id = "P3 H4"
+title = "All apps in Argo CD default project with auto-prune"
+severity = "High"
+ref = "part3-secrets/FINDINGS.md"
+attack = []
+csf = ["PR.PS-01", "PR.AA-05"]
+soc2 = ["CC8.1", "CC6.1"]
+iso = ["8.9", "8.32"]
+other = ["NIST SP 800-53 CM-3", "NIST SP 800-53 AC-6"]
+control = "AppProject per team, kind allow-list, SSO RBAC, prod sync window"
+
+[[finding]]
+id = "P3 AI"
+title = "AI-generated design with over-broad trust policies (review blocked)"
+severity = "High"
+ref = "part3-secrets/AI-REVIEW.md"
+attack = []
+atlas = []
+csf = ["GV.SC-07", "PR.PS-06"]
+soc2 = ["CC8.1"]
+iso = ["8.25", "8.28"]
+other = ["SSDF PW.7"]
+control = "Human review + policy-as-code gate on trust policies"
+
+[[finding]]
+id = "P3 supply chain"
+title = "Agent instruction files and Markdown as an injection path into coding agents"
+severity = "Medium"
+ref = "part3-secrets/ci/SCANNER-CHECKS.md"
+attack = ["T1195.002 Compromise Software Supply Chain"]
+atlas = ["AML.T0051 LLM Prompt Injection", "AML.T0010 AI Supply Chain Compromise"]
+csf = ["GV.SC-07", "PR.PS-06"]
+soc2 = ["CC8.1", "CC6.8"]
+iso = ["5.21", "8.25"]
+other = ["SSDF PW.4", "SLSA Source"]
+control = "scripts/scan_agent_files.py in CI + CODEOWNERS on agent paths"
+
+# ---------------------------------------------------------------- Part 4
+[[finding]]
+id = "P4 #1"
+title = "YAML deserialisation RCE on unauthenticated import"
+severity = "Critical"
+ref = "part4-vulnscan/SCAN.md"
+attack = ["T1190 Exploit Public-Facing Application"]
+csf = ["PR.PS-02", "PR.PS-06", "ID.RA-01"]
+soc2 = ["CC7.1", "CC8.1"]
+iso = ["8.8", "8.28"]
+other = ["CWE-502", "OWASP A08", "CVE-2020-14343"]
+control = "yaml.safe_load, validation, PyYAML 6.0.2, regression tests"
+
+[[finding]]
+id = "P4 #2"
+title = "Fork PR -> pull_request_target -> AWS role with Action *"
+severity = "Critical"
+ref = "part4-vulnscan/SCAN.md"
+attack = ["T1195.002 Compromise Software Supply Chain", "T1078.004 Cloud Accounts"]
+csf = ["PR.AA-05", "GV.SC-07", "PR.PS-06"]
+soc2 = ["CC6.1", "CC8.1"]
+iso = ["8.2", "8.25", "8.32"]
+other = ["CWE-829", "SSDF PO.3", "SLSA Build L2"]
+control = "pull_request, no OIDC on PRs, exact OIDC subject, ECR push only"
+
+[[finding]]
+id = "P4 #3"
+title = "AWS key in git history"
+severity = "Critical"
+ref = "part4-vulnscan/SCAN.md"
+attack = ["T1552.001 Credentials In Files"]
+csf = ["PR.AA-01"]
+soc2 = ["CC6.1"]
+iso = ["5.17"]
+other = ["CWE-798"]
+control = "Deactivate, CloudTrail review, role, delete, then history rewrite"
+
+[[finding]]
+id = "P4 #4-#10"
+title = "SQLi, secrets baked into image, public bucket, open DB SG, IMDSv1, EOL root image"
+severity = "High/Medium"
+ref = "part4-vulnscan/SCAN.md"
+attack = ["T1190 Exploit Public-Facing Application", "T1552.005 Cloud Instance Metadata API"]
+csf = ["PR.PS-01", "PR.PS-02", "PR.DS-01", "PR.IR-01"]
+soc2 = ["CC6.6", "CC7.1"]
+iso = ["8.8", "8.9", "8.20", "8.28"]
+other = ["CWE-89", "CWE-538", "CWE-284", "OWASP A05", "OWASP A06"]
+control = "Release blockers + CI gate thresholds (SCAN.md section 5)"
+
+# ---------------------------------------------------------------- KRIs
+# Key risk indicators: numbers a manager or auditor can track monthly.
+[[kri]]
+name = "Active long-lived IAM user access keys"
+target = "0 (break-glass excluded)"
+source = "IAM credential report"
+parts = "P2, P3, P4"
+
+[[kri]]
+name = "Secrets past their rotation date"
+target = "0"
+source = "Secrets Manager tags + LastRotatedDate"
+parts = "P3"
+
+[[kri]]
+name = "Origins accepting non-Cloudflare traffic"
+target = "0"
+source = "ALB access logs (non-Cloudflare client IPs), SG audit"
+parts = "P1"
+
+[[kri]]
+name = "Managed-WAF bypass paths (skip rules)"
+target = "0 after rollout"
+source = "var.api_managed_waf_skip_paths"
+parts = "P1"
+
+[[kri]]
+name = "WAF false positives on app User-Agents"
+target = "< 0.1% of app requests"
+source = "Security Events filtered on LearnApp/ and okhttp/"
+parts = "P1"
+
+[[kri]]
+name = "Login failure ratio / successful logins from blocked ASNs"
+target = "baseline +3 sigma alerts; 0"
+source = "API auth logs"
+parts = "P1"
+
+[[kri]]
+name = "Time from security alert to human acknowledgement"
+target = "< 15 min (P1/P2 alerts)"
+source = "On-call tool"
+parts = "P2, P5"
+
+[[kri]]
+name = "Fixable Critical/High vulnerabilities older than SLA"
+target = "0 Critical > 7 days, 0 High > 30 days"
+source = "Trivy/ECR scan results"
+parts = "P4"
+
+[[kri]]
+name = "Unreviewed or expired scanner suppressions"
+target = "0"
+source = ".gitleaksignore / .trivyignore / .agentscanignore expiry dates"
+parts = "P3, P4"
+
+[[kri]]
+name = "Workflows with pull_request_target, unpinned actions or OIDC wildcards"
+target = "0"
+source = "zizmor/actionlint + IAM trust policy scan"
+parts = "P3, P4"

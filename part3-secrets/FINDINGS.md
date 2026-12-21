@@ -7,6 +7,8 @@ Evidence points to the sample files in `platform-gitops/` (not committed) and to
 - Every pull request runs with a never-rotated AWS key that can read *every* secret in the account.
 - Anyone who can merge to `main` deploys to production with no project boundary.
 
+**Framework mapping:** findings are mapped to NIST CSF 2.0, NIST SP 800-53, SOC 2, ISO 27001, SSDF and SLSA in [`COVERAGE.md`](../COVERAGE.md). The CI/CD scanner plan, including checks for malicious agent skills and Markdown, is in [`ci/SCANNER-CHECKS.md`](ci/SCANNER-CHECKS.md).
+
 ## Critical
 
 | # | Finding | Evidence | Why it matters |

@@ -10,6 +10,8 @@
 
 The new `zone.tf` stops every High and Medium pattern below. I checked this by replaying the 7-day sample against a model of the new rules (`replay_rules.py`). It blocks no request from the mobile apps, the Android downloader or blog readers (see [Verification](#verification)).
 
+**Framework mapping:** each finding is mapped to MITRE ATT&CK, NIST CSF 2.0, SOC 2, ISO 27001 and OWASP/CWE, with key risk indicators, in [`COVERAGE.md`](../COVERAGE.md).
+
 ## Method
 
 The log is `http-requests.jsonl` (2,703 sampled requests, 7 to 13 Jul 2026), which is not committed. All counts come from `jq` and are **lower bounds, because the log is a sample**. The queries are listed next to each finding. A first pass grouped requests by path, User-Agent, ASN and `responseNote`:

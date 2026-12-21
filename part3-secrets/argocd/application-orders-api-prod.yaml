@@ -1,0 +1,19 @@
+# Prod follows main too, but its overlay only changes through a separate,
+# reviewed promotion PR (ci/README.md). prune is off: a commit that drops a file
+# by mistake must not delete a live object in prod; deletions are done on purpose.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: orders-api-prod
+  namespace: argocd
+spec:
+  project: orders
+  source:
+    repoURL: https://github.com/learnapp/platform-gitops.git
+    targetRevision: main
+    path: apps/orders-api/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: orders
+  syncPolicy:
+    automated: {prune: false, selfHeal: true}

@@ -1,0 +1,16 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: orders-api-staging
+  namespace: argocd
+spec:
+  project: orders
+  source:
+    repoURL: https://github.com/learnapp/platform-gitops.git
+    targetRevision: main
+    path: apps/orders-api/overlays/staging
+  destination:
+    name: staging
+    namespace: orders-staging
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

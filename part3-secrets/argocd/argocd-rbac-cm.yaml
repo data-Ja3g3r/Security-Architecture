@@ -1,0 +1,16 @@
+# Global Argo CD RBAC. Default is deny: someone who logs in through SSO but is in
+# no group listed here (or in a project role) sees nothing. Only the platform
+# team administers Argo CD itself (projects, clusters, repositories).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+data:
+  policy.default: ""
+  scopes: "[groups, email]"
+  policy.csv: |
+    p, role:platform-admin, *, *, *, allow
+    g, platform-team@learnapp.example, role:platform-admin
+    # Orders team permissions live in the AppProject "orders" (project roles),
+    # so they travel with the project and are reviewed with it.

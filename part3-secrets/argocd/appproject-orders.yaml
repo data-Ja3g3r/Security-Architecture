@@ -1,0 +1,70 @@
+# Argo CD project for the orders team. Replaces "project: default", which allowed
+# any repo, any cluster, any namespace and cluster-scoped resources.
+#
+# Boundaries:
+#  - source: only the GitOps repo, only the orders team's folders (enforced by
+#    CODEOWNERS on apps/orders-*/ and by the Applications' paths);
+#  - destination: namespace "orders" in prod and "orders-staging" in staging;
+#  - no cluster-scoped resources at all;
+#  - namespaced kinds are an allow-list. Secret and SecretStore are NOT in it:
+#    secrets only arrive through ExternalSecret, against the platform-owned store.
+# Roles are mapped to Google Workspace groups through Argo CD SSO.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: orders
+  namespace: argocd
+spec:
+  description: orders team (orders-api and future orders services)
+  sourceRepos:
+    - https://github.com/learnapp/platform-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc # prod cluster (Argo CD runs here)
+      namespace: orders
+    - name: staging # staging cluster, registered in Argo CD under this name
+      namespace: orders-staging
+  clusterResourceWhitelist: [] # nothing cluster-scoped: no ClusterRole(Binding), CRD, Namespace
+  namespaceResourceWhitelist:
+    - {group: apps, kind: Deployment}
+    - {group: "", kind: Service}
+    - {group: "", kind: ConfigMap}
+    - {group: "", kind: ServiceAccount}
+    - {group: autoscaling, kind: HorizontalPodAutoscaler}
+    - {group: policy, kind: PodDisruptionBudget}
+    - {group: networking.k8s.io, kind: Ingress}
+    - {group: external-secrets.io, kind: ExternalSecret}
+  orphanedResources:
+    warn: true # show objects created outside Git (e.g. hand-made Secrets)
+  syncWindows:
+    # Automated prod syncs only in working hours on weekdays, when the team is
+    # around. Manual syncs (hotfix, rollback) stay possible for the deployer role.
+    - kind: allow
+      schedule: "0 7 * * 1-5"
+      duration: 9h
+      applications: ["*-prod"]
+      manualSync: true
+  roles:
+    - name: viewer
+      description: Everyone in the orders team sees both environments
+      groups: ["orders-team@learnapp.example"]
+      policies:
+        - p, proj:orders:viewer, applications, get, orders/*, allow
+        - p, proj:orders:viewer, logs, get, orders/*, allow
+    - name: staging-deployer
+      description: Orders developers sync, restart and roll back staging
+      groups: ["orders-team@learnapp.example"]
+      policies:
+        - p, proj:orders:staging-deployer, applications, sync, orders/*-staging, allow
+        - p, proj:orders:staging-deployer, applications, action/apps/Deployment/restart, orders/*-staging, allow
+    - name: prod-deployer
+      description: >-
+        Orders leads and on-call sync and roll back prod (Argo CD checks the
+        "sync" permission for rollback). Day-to-day prod changes still arrive by
+        a reviewed Git PR; this role is for releases and emergencies.
+      groups: ["orders-leads@learnapp.example", "orders-oncall@learnapp.example"]
+      policies:
+        - p, proj:orders:prod-deployer, applications, sync, orders/*-prod, allow
+        - p, proj:orders:prod-deployer, applications, action/apps/Deployment/restart, orders/*-prod, allow
+        # Rollback in the UI requires auto-sync off on that app; allowing "update"
+        # only on prod apps lets on-call do that in an incident. It is audited.
+        - p, proj:orders:prod-deployer, applications, update, orders/*-prod, allow

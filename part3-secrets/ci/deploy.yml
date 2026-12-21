@@ -1,0 +1,148 @@
+# Corrected build-and-deploy workflow for orders-api (lives in the app repository,
+# learnapp/orders-api). Replaces platform-gitops/.github/workflows/deploy.yml.
+#
+# What changed and why (FINDINGS.md C2, C4, M4):
+#  - Pull requests get NO cloud credentials and no write token: they build, test
+#    and scan only. Fork PRs behave the same.
+#  - No long-lived key. On main, the job runs in the "production" environment
+#    (branch rule: main only; required reviewer for the first push of a release)
+#    and exchanges its OIDC token for a 1-hour session of gha-orders-api-push,
+#    which can push to ONE ECR repository and nothing else (terraform/github-oidc.tf).
+#  - Actions pinned to commit SHAs; downloaded tools pinned by checksum.
+#  - The image is scanned BEFORE it is pushed and is deployed by digest.
+#  - CI never touches the cluster: it opens a PR in platform-gitops with the new
+#    digest; Argo CD deploys what is merged there (ci/README.md).
+name: build-and-deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {} # nothing by default; each job asks for what it needs
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: orders-api
+  GITLEAKS_VERSION: 8.21.2
+  GITLEAKS_SHA256: 5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba
+  TRIVY_VERSION: 0.77.0
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+
+jobs:
+  verify:
+    # Runs for every PR and every push. Untrusted code is fine here: there is
+    # nothing to steal (no secrets, read-only token, no OIDC permission).
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install scanners (pinned by checksum)
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          curl -sSfL -o /tmp/trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum -c -
+          sudo tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+          sudo tar -xzf /tmp/trivy.tgz -C /usr/local/bin trivy
+
+      - name: Secrets anywhere in the git history
+        run: gitleaks git --redact --verbose .
+
+      - name: Unit tests
+        run: make test
+
+      - name: Build image (not pushed)
+        run: docker build -t "orders-api:${GITHUB_SHA}" .
+
+      - name: Scan image - block on fixable HIGH/CRITICAL
+        run: >-
+          trivy image --exit-code 1 --ignore-unfixed --severity HIGH,CRITICAL
+          --ignorefile .trivyignore "orders-api:${GITHUB_SHA}"
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    # The OIDC subject becomes repo:learnapp/orders-api:environment:production,
+    # the only subject the AWS role trusts.
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.0.2
+        with:
+          role-to-assume: arn:aws:iam::111122223333:role/gha-orders-api-push
+          role-session-name: orders-api-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@062b18b96a7aff071d4dc91bc00c4c1a7945b076 # v2.0.1
+
+      - name: Build and push (tag = commit SHA; ECR tags are immutable)
+        id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          image="${REGISTRY}/${ECR_REPOSITORY}:${GITHUB_SHA}"
+          docker build -t "${image}" .
+          docker push "${image}"
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${image}" | cut -d@ -f2)"
+          echo "digest=${digest}" >> "${GITHUB_OUTPUT}"
+
+  promote-staging:
+    # Opens a PR in platform-gitops that sets the staging overlay to the new
+    # digest. Staging PRs carry the "auto-merge" label once checks pass; the prod
+    # overlay is changed by a separate PR that needs an orders lead's review.
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - name: Token for platform-gitops only (GitHub App, contents + pull-requests)
+        id: app-token
+        uses: actions/create-github-app-token@5d869da34e18e7287c1daad50e0b8ea0f506ce69 # v1.11.0
+        with:
+          app-id: ${{ vars.GITOPS_BOT_APP_ID }}
+          private-key: ${{ secrets.GITOPS_BOT_PRIVATE_KEY }}
+          owner: learnapp
+          repositories: platform-gitops
+
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: learnapp/platform-gitops
+          token: ${{ steps.app-token.outputs.token }}
+
+      - name: Open promotion PR for staging
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          branch="promote/orders-api-staging-${GITHUB_SHA::12}"
+          git switch -c "${branch}"
+          image="111122223333.dkr.ecr.eu-west-1.amazonaws.com/orders-api@${DIGEST}"
+          (cd apps/orders-api/overlays/staging && kustomize edit set image "orders-api=${image}")
+          git -c user.name=gitops-bot -c user.email=gitops-bot@learnapp.example commit -am "orders-api staging -> ${DIGEST}"
+          git push origin "${branch}"
+          gh pr create --repo learnapp/platform-gitops --base main --head "${branch}" \
+            --title "orders-api staging -> ${GITHUB_SHA::12}" \
+            --body "Image ${DIGEST} from ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --label auto-merge

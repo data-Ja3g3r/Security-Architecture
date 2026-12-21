@@ -3,7 +3,7 @@
 [![checks](https://github.com/data-Ja3g3r/Security-Architecture/actions/workflows/checks.yml/badge.svg)](https://github.com/data-Ja3g3r/Security-Architecture/actions/workflows/checks.yml)
 Terraform valid · YAML lint · gitleaks over full history · agent-file scan · framework map current
 
-> **Gist:** two active compromises were found in the provided data: the blog has a webshell, and the leaked key was used to steal PII. Both are contained without customer downtime. Every fix is validated, replayed or exploit-tested, not just written.
+> **Gist:** two active compromises were found in the provided data: the blog has a webshell, and the leaked key was used to steal PII. Both are contained without customer downtime. Every fix is validated, replayed or exploit-tested, not just written. Beyond that value add designs were suggested and economic and cost effective parts were also discussed to make sure leadership stays informed
 
 ## At a glance
 
@@ -47,10 +47,10 @@ scripts/           check.sh (= CI), scan_agent_files.py, render_coverage.py
 
 ## What I cut, and why
 
-- **Docker image scan:** Docker was not available; the Dockerfile was reviewed instead.
+- **Docker image scan:** Docker was not loading on my system unfortunately today due to something I did recently (apologies); the Dockerfile was reviewed instead and I can do this bit once I get time to troubleshoot and redo this if needed.
 - **Semgrep:** its registry was unreachable, so Bandit covers SAST.
 - **ALB listener:** it is owned by the Load Balancer Controller, so mTLS is set by Ingress annotation (see `alb-mtls.tf`).
 - **Kyverno and overlays:** described, not written.
-- **Only syntax-checked:** Cloudflare expressions and the rotation-Lambda parameters. I would confirm these first in a sandbox.
+- **Only syntax-checked:** Cloudflare expressions and the rotation-Lambda parameters. I would confirm these first in a sandbox with basic access.
 
 Assumptions and package inconsistencies are listed in each FINDINGS file. How AI was used, and where it was wrong: [AI-USAGE.md](AI-USAGE.md).
